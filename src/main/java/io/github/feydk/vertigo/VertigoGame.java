@@ -23,7 +23,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
-import org.bukkit.GameRule;
+import org.bukkit.GameRules;
 import org.bukkit.Instrument;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -135,16 +135,16 @@ public final class VertigoGame {
         updateBossBar(0);
         world.setDifficulty(Difficulty.PEACEFUL);
         world.setPVP(false);
-        world.setGameRule(GameRule.DO_TILE_DROPS, false);
-        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
-        world.setGameRule(GameRule.SPECTATORS_GENERATE_CHUNKS, false);
-        world.setGameRule(GameRule.DISABLE_RAIDS, true);
-        world.setGameRule(GameRule.DO_INSOMNIA, false);
-        world.setGameRule(GameRule.DO_PATROL_SPAWNING, false);
-        world.setGameRule(GameRule.DO_TRADER_SPAWNING, false);
-        world.setGameRule(GameRule.FIRE_DAMAGE, false);
-        world.setGameRule(GameRule.KEEP_INVENTORY, true);
-        world.setGameRule(GameRule.FALL_DAMAGE, true);
+        world.setGameRule(GameRules.BLOCK_DROPS, false);
+        world.setGameRule(GameRules.SPAWN_MOBS, false);
+        world.setGameRule(GameRules.SPECTATORS_GENERATE_CHUNKS, false);
+        world.setGameRule(GameRules.RAIDS, false);
+        world.setGameRule(GameRules.SPAWN_PHANTOMS, false);
+        world.setGameRule(GameRules.SPAWN_PATROLS, false);
+        world.setGameRule(GameRules.SPAWN_WANDERING_TRADERS, false);
+        world.setGameRule(GameRules.FIRE_DAMAGE, false);
+        world.setGameRule(GameRules.KEEP_INVENTORY, true);
+        world.setGameRule(GameRules.FALL_DAMAGE, true);
         world.setWeatherDuration(Integer.MAX_VALUE);
         world.setStorm(false);
         if (world.getWorldBorder().getSize() < 2048) {
@@ -159,9 +159,7 @@ public final class VertigoGame {
                 world.setTime(map.getStartingTime());
             }
             if (map.getLockTime()) {
-                world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
-            } else {
-                world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, true);
+                world.setGameRule(GameRules.ADVANCE_TIME, false);
             }
             state = GameState.INIT;
         } else {
