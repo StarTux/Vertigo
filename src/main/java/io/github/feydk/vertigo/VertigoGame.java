@@ -546,7 +546,7 @@ public final class VertigoGame {
             Location f = event.getFrom();
             Location t = event.getTo();
             if ((t.getBlockX() == rx && t.getBlockZ() == rz || f.getBlockX() == rx && f.getBlockZ() == rz) && (t.getBlockY() <= ry && f.getBlockY() >= ry)) {
-                world.spawnParticle(Particle.DUST, map.currentRingCenter, 50, 2f, 2f, 2f, .2f, new Particle.DustOptions(org.bukkit.Color.YELLOW, 10.0f));
+                world.spawnParticle(Particle.DUST, map.currentRingCenter, 50, 2f, 2f, 2f, .2f, new Particle.DustOptions(org.bukkit.Color.YELLOW, 2.0f));
                 currentJumperPassedRing = true;
             }
         }
