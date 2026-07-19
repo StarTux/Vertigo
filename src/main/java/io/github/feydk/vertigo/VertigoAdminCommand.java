@@ -8,6 +8,7 @@ import com.cavetale.core.playercache.PlayerCache;
 import com.cavetale.fam.trophy.Highscore;
 import com.cavetale.mytems.item.trophy.TrophyCategory;
 import com.winthier.creative.BuildWorld;
+import com.winthier.kit.Kits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -211,5 +212,6 @@ public final class VertigoAdminCommand extends AbstractCommand<VertigoPlugin> {
         );
         sender.sendMessage(text(count + " highscores rewarded", AQUA));
         Highscore.rewardMoneyWithFeedback(sender, plugin, plugin.getState().getScores(), "Vertigo Tournament");
+        Kits.autoCreateKit(sender, "vertigo", plugin.getState().getScores().keySet());
     }
 }

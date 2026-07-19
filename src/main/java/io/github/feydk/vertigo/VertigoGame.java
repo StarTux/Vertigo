@@ -451,6 +451,9 @@ public final class VertigoGame {
                         if (scoreBonus > 0) {
                             plugin.getLogger().info(scoreBonus + " bonus points for " + vp.name);
                             plugin.state.addScore(vp.uuid, scoreBonus);
+                        } else {
+                            plugin.getLogger().info("1 point for " + vp.name);
+                            plugin.state.addScore(vp.uuid, 1);
                         }
                     }
                 }

@@ -5,13 +5,25 @@ version: 1.0
 api-version: '26.1.2'
 website: https://cavetale.com
 main: io.github.feydk.vertigo.VertigoPlugin
-depend: [Core, PlayerCache, Mytems, Title, Sidebar, Fam, Creative]
+depend:
+- Core
+- PlayerCache
+- Mytems
+- Title
+- Sidebar
+- Fam
+- Creative
+- Kit
+
 softdepend: []
+
 commands:
+
   vertigo:
     description: Join a game of Vertigo
     permission: vertigo.vertigo
     usage: /vertigo
+
   vertigoadmin:
     aliases: [vertigoadm]
     description: Vertigo admin interface
@@ -29,4 +41,5 @@ commands:
       /vertigoadmin reset - Reset the game
       /vertigoadmin kickplayers - Kick all remaining players
       /vertigoadmin event true|false - Set event mode
+
 permissions: {}
