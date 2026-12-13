@@ -122,8 +122,9 @@ public final class Games {
         if (game != null) callback.accept(game);
     }
 
-    public VertigoGame startGame(final World world, final BuildWorld buildWorld, final List<Player> players) {
+    public VertigoGame startGame(final World world, final BuildWorld buildWorld, final List<Player> players, final boolean testing) {
         final VertigoGame game = new VertigoGame(plugin(), world, buildWorld);
+        game.setTesting(testing);
         if (!game.setup(Bukkit.getConsoleSender())) {
             game.discard();
             return null;

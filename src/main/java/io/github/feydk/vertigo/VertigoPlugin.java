@@ -13,7 +13,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Consumer;
 import lombok.Getter;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -190,7 +189,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                                             getLogger().info("Group game: " + result.getLocalWorldCopy()
                                                              + ", " + result.getBuildWorldWinner().getPath()
                                                              + ", " + members.stream().map(Player::getName).toList());
-                                            games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), members);
+                                            games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), members, false);
                                         });
                                 }
                             });
@@ -199,7 +198,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    protected void loadAndPlayWorld(BuildWorld buildWorld, Consumer<VertigoGame> callback) {
+    protected void loadAndPlayWorld(final BuildWorld buildWorld, final boolean testing) {
         if (!loadingGroups()) MapVote.stop(MINIGAME_TYPE);
         if (buildWorld.getRow().parseMinigame() != MINIGAME_TYPE) {
             throw new IllegalStateException("Not a Vertigo world: " + buildWorld.getName());
@@ -213,8 +212,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                     MapVote.stop(MINIGAME_TYPE);
                     if (!games.hasPublicGame()) games.beginVoteGroups(List.of());
                 }
-                final VertigoGame newGame = games.startGame(world, buildWorld, getLobbyWorld().getPlayers());
-                if (newGame != null) callback.accept(newGame);
+                games.startGame(world, buildWorld, getLobbyWorld().getPlayers(), testing);
             });
     }
 

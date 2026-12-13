@@ -195,7 +195,7 @@ public final class VertigoGame {
     protected void joinPlayer(final Player player) {
         VertigoPlayer vp = findPlayer(player);
         if (vp == null) {
-            vp = new VertigoPlayer(this, player);
+            vp = new VertigoPlayer(this, player.getUniqueId(), player.getName());
             players.add(vp);
         }
         vp.isPlaying = true;
@@ -234,14 +234,15 @@ public final class VertigoGame {
 
     protected void end() {
         if (state == GameState.ENDED) return;
-        final List<VertigoPlayer> standings = activeStandings();
+        final boolean event = plugin.state.event;
+        final List<MatchStanding> standings = MatchStanding.rankPlayers(activeStandings(), event);
         final GameState previous = state;
         state = GameState.ENDED;
         currentJumper = null;
         findWinner(standings);
-        callMatchEvent(standings);
+        callMatchEvent(standings, event);
         stateChange(previous, state);
-        if (plugin.state.event && !testing && !standings.isEmpty()) {
+        if (event && !testing && !standings.isEmpty()) {
             rewardPlayers(standings);
         }
     }
@@ -431,9 +432,6 @@ public final class VertigoGame {
         } else if (newState == GameState.ENDED) {
             if (!winnerName.equals("")) {
                 sendMsgToAllPlayers(textOfChildren(plugin.TITLE, text(" " + winnerName + " wins the game!", BLUE)));
-                if (plugin.state.event && !testing) {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "titles unlockset " + winnerName + " Splash Jumper WaterBucket");
-                }
             } else {
                 sendMsgToAllPlayers(textOfChildren(plugin.TITLE, text(" Draw! Nobody wins.", AQUA)));
             }
@@ -445,28 +443,14 @@ public final class VertigoGame {
         }
     }
 
-    private void rewardPlayers(final List<VertigoPlayer> standings) {
-        int currentScore = standings.getFirst().getScore();
-        int scoreBonus = 10;
-        for (final VertigoPlayer vp : standings) {
-            if (winnerUuids.contains(vp.uuid)) {
-                Money.get().give(vp.uuid, 10_000, plugin, "Vertigo Event");
-            } else {
-                Money.get().give(vp.uuid, 1000, plugin, "Vertigo Event");
+    private void rewardPlayers(final List<MatchStanding> standings) {
+        for (final MatchStanding standing : standings) {
+            if (standing.winner()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "titles unlockset " + standing.name() + " Splash Jumper WaterBucket");
             }
-            if (vp.score > 0) {
-                if (currentScore != vp.score) {
-                    currentScore = vp.score;
-                    scoreBonus -= 3;
-                }
-                if (scoreBonus > 0) {
-                    plugin.getLogger().info(scoreBonus + " bonus points for " + vp.name);
-                    plugin.state.addScore(vp.uuid, scoreBonus);
-                } else {
-                    plugin.getLogger().info("1 point for " + vp.name);
-                    plugin.state.addScore(vp.uuid, 1);
-                }
-            }
+            Money.get().give(standing.uuid(), standing.money(), plugin, "Vertigo Event");
+            plugin.getLogger().info(standing.eventPoints() + " event points for " + standing.name());
+            plugin.state.addScore(standing.uuid(), standing.eventPoints());
         }
         plugin.saveState();
         plugin.computeHighscore();
@@ -800,39 +784,25 @@ public final class VertigoGame {
             .toList();
     }
 
-    private void findWinner(final List<VertigoPlayer> standings) {
-        final List<VertigoPlayer> winners = new ArrayList<>();
+    private void findWinner(final List<MatchStanding> standings) {
+        final List<String> names = new ArrayList<>();
         winnerUuids.clear();
-        for (final VertigoPlayer vp : standings) {
-            if (vp.score != standings.getFirst().score) break;
-            winners.add(vp);
-            winnerUuids.add(vp.uuid);
+        for (final MatchStanding standing : standings) {
+            if (!standing.winner()) break;
+            names.add(standing.name());
+            winnerUuids.add(standing.uuid());
         }
-        winnerName = "";
-        if (winners.size() == 1) {
-            winnerName = winners.get(0).name;
-        } else {
-            String c = "";
-            for (int i = 0; i < winners.size(); i++) {
-                c += winners.get(i).name;
-                int left = winners.size() - (i + 1);
-                if (left == 1) {
-                    c += " and ";
-                } else if (left > 1) {
-                    c += ", ";
-                }
-            }
-            winnerName = c;
-        }
+        winnerName = names.size() <= 1
+            ? String.join("", names)
+            : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
     }
 
-    private void callMatchEvent(final List<VertigoPlayer> standings) {
+    private void callMatchEvent(final List<MatchStanding> standings, final boolean tournament) {
         if (testing) return;
-        MinigameMatchCompleteEvent event = new MinigameMatchCompleteEvent(MinigameMatchType.VERTIGO);
-        if (plugin.state.event) event.addFlags(MinigameFlag.EVENT);
-        for (final VertigoPlayer vp : standings) {
-            if (vp.getScore() <= 0) continue;
-            event.addPlayerUuid(vp.uuid);
+        final MinigameMatchCompleteEvent event = new MinigameMatchCompleteEvent(MinigameMatchType.VERTIGO);
+        if (tournament) event.addFlags(MinigameFlag.EVENT);
+        for (final MatchStanding standing : standings) {
+            if (standing.score() > 0) event.addPlayerUuid(standing.uuid());
         }
         event.addWinnerUuids(winnerUuids);
         event.callEvent();

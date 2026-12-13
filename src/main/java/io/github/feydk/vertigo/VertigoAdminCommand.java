@@ -98,9 +98,7 @@ public final class VertigoAdminCommand extends AbstractCommand<VertigoPlugin> {
         if (buildWorld == null || buildWorld.getRow().parseMinigame() != plugin.MINIGAME_TYPE) {
             throw new CommandWarn("Vertigo world not found: " + args[0]);
         }
-        plugin.loadAndPlayWorld(buildWorld, game -> {
-                game.setPublicGame(true);
-            });
+        plugin.loadAndPlayWorld(buildWorld, false);
         return true;
     }
 
@@ -110,10 +108,7 @@ public final class VertigoAdminCommand extends AbstractCommand<VertigoPlugin> {
         if (buildWorld == null || buildWorld.getRow().parseMinigame() != plugin.MINIGAME_TYPE) {
             throw new CommandWarn("Vertigo world not found: " + args[0]);
         }
-        plugin.loadAndPlayWorld(buildWorld, game -> {
-                game.setPublicGame(true);
-                game.setTesting(true);
-            });
+        plugin.loadAndPlayWorld(buildWorld, true);
         return true;
     }
 

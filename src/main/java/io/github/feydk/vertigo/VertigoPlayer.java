@@ -31,10 +31,10 @@ public final class VertigoPlayer {
         return isPlaying && getPlayer() != null;
     }
 
-    public VertigoPlayer(final VertigoGame game, final Player player) {
+    public VertigoPlayer(final VertigoGame game, final UUID uuid, final String name) {
         this.game = game;
-        this.uuid = player.getUniqueId();
-        this.name = player.getName();
+        this.uuid = uuid;
+        this.name = name;
     }
 
     // Set player as participant.
