@@ -35,7 +35,6 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Skull;
-import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Rotatable;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Display;
@@ -242,6 +241,7 @@ public final class VertigoGame {
         final GameState previous = state;
         state = GameState.ENDED;
         currentJumper = null;
+        if (map != null) map.removeGoldenBlock();
         findWinner(standings);
         callMatchEvent(standings, event);
         stateChange(previous, state);
@@ -263,6 +263,7 @@ public final class VertigoGame {
 
     protected void shutdown() {
         shutdown = true;
+        if (map != null) map.removeGoldenBlock();
     }
 
     protected void onTick() {
@@ -272,6 +273,7 @@ public final class VertigoGame {
         }
         GameState newState = null;
         if (state == GameState.RUNNING) {
+            if (ticks % 10 == 0) map.sparkleGoldenBlock();
             // Check if only one player is left.
             final int aliveCount = getPlayerCount();
             if (aliveCount > 1) moreThanOnePlayed = true;
@@ -474,7 +476,12 @@ public final class VertigoGame {
         for (VertigoPlayer vp : jumpers) {
             vp.order = order++;
         }
+        map.removeGoldenBlock();
         map.removeRing();
+        if (currentRound > 1 && map.spawnGoldenBlock()) {
+            sendMsgToAllPlayers(textOfChildren(plugin.TITLE, text(" Golden Block! ", GOLD),
+                                               text("Land beside it for +4 or diagonally for +2. First landing claims it!", WHITE)));
+        }
         if (map.spawnRing()) {
             playSoundForAllPlayers(Sound.BLOCK_BEACON_ACTIVATE);
             sendMsgToAllPlayers(textOfChildren(plugin.TITLE,
@@ -551,7 +558,7 @@ public final class VertigoGame {
         Location l = event.getTo();
         // Check if player landed in water.
         final Block block = l.getBlock();
-        if (block.getType() == Material.WATER && block.getBlockData() instanceof Levelled level && level.getLevel() == 0) {
+        if (GameMap.isLandingWater(block)) {
             playerLandedInWater(player, l);
         }
     }
@@ -603,7 +610,7 @@ public final class VertigoGame {
                 diagonalBlocks += 1;
             }
         }
-        final JumpScore score = new JumpScore(adjacentBlocks, diagonalBlocks, currentJumperPassedRing);
+        final JumpScore score = new JumpScore(adjacentBlocks, diagonalBlocks, currentJumperPassedRing, map.claimGoldenBlock(block));
         if (score.ring()) map.removeRing();
         vp.score += score.total();
         final Component result = score.bullseye() ? text("Bullseye!", GOLD, BOLD) : text("Splash!", AQUA);
@@ -613,6 +620,7 @@ public final class VertigoGame {
         if (score.adjacent() > 0) bonuses.add(text(score.adjacentPoints() + " adjacent", WHITE));
         if (score.diagonal() > 0) bonuses.add(text(score.diagonal() + " diagonal", WHITE));
         if (score.bullseye()) bonuses.add(text(JumpScore.BULLSEYE + " bullseye", GOLD));
+        if (score.goldenBlock() > 0) bonuses.add(text(score.goldenBlock() + " golden block", YELLOW));
         if (score.ring()) bonuses.add(text(JumpScore.RING + " ring", GOLD));
         final Component breakdown = join(separator(text(" · ", GRAY)), bonuses);
         final Component msg = textOfChildren(result, space(), text(player.getName(), WHITE), space(), points);

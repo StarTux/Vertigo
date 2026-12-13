@@ -16,8 +16,11 @@ A water landing earns **2 points** plus these bonuses.
 - **1 point** for each filled diagonal neighbor.
 - **4 extra points** for a **Bullseye** when all four cardinal neighbors are filled.
 - **6 points** for diving through a golden ring on the way down.
+- **4 points** for landing beside the Golden Block or **2 points** diagonally.
 
-The maximum is **24 points** for a ring dive into water surrounded by eight filled blocks. The score breakdown floats above the landing spot for three seconds.
+Starting in round two, one previous landing with open water nearby glows gold each round if possible. Anyone can claim it, including the original jumper. The first qualifying splash takes the bonus. Unclaimed bonuses expire at the end of the round.
+
+The maximum is **28 points** for a ring dive into water surrounded by eight filled blocks with the Golden Block on a cardinal side. The score breakdown floats above the landing spot for three seconds.
 
 Each round has a 50% chance of spawning a golden ring if there’s room for one. If you pass through it and splat, you still earn **2 points**. A splat without a ring earns nothing.
 

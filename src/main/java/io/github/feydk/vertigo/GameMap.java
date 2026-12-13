@@ -6,8 +6,10 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Chunk;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -16,9 +18,13 @@ import org.bukkit.block.Chest;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Directional;
+import org.bukkit.block.data.Levelled;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
+import org.joml.Matrix4f;
 import static net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText;
 import static org.bukkit.block.sign.Side.FRONT;
 
@@ -42,6 +48,8 @@ public final class GameMap {
     private VertigoGame game;
     private boolean spawnLocationsRandomized;
     private int spawnLocationIter = 0;
+
+    private BlockDisplay goldenBlock;
 
     // Golden ring stuff.
     Location currentRingCenter = null;
@@ -77,6 +85,65 @@ public final class GameMap {
 
     protected boolean getLockTime() {
         return lockTime;
+    }
+
+    static boolean isLandingWater(final Block block) {
+        return block.getType() == Material.WATER && block.getBlockData() instanceof Levelled level && level.getLevel() == 0;
+    }
+
+    private boolean hasLandingSpace(final Block target) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                final Block water = target.getRelative(dx, 0, dz);
+                if (isLandingWater(water) && water.getRelative(0, 1, 0).isEmpty()
+                    && water.getRelative(0, 2, 0).isEmpty()) return true;
+            }
+        }
+        return false;
+    }
+
+    boolean spawnGoldenBlock() {
+        final List<Block> candidates = new ArrayList<>();
+        for (final Block skull : skulls) {
+            final Block target = skull.getRelative(BlockFace.DOWN);
+            if (isBlock(target) && hasLandingSpace(target)) candidates.add(target);
+        }
+        if (candidates.isEmpty()) return false;
+        final Block target = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        final Location center = target.getLocation().add(0.5, 0.5, 0.5);
+        goldenBlock = world.spawn(center, BlockDisplay.class, display -> {
+                display.setPersistent(false);
+                display.setBlock(Material.GOLD_BLOCK.createBlockData());
+                display.setGlowing(true);
+                display.setGlowColorOverride(Color.YELLOW);
+                display.setBrightness(new Display.Brightness(15, 15));
+                final float scale = 1.025f;
+                final float offset = -scale * 0.5f;
+                display.setTransformationMatrix(new Matrix4f().translation(offset, offset, offset).scale(scale));
+            });
+        return true;
+    }
+
+    void sparkleGoldenBlock() {
+        if (goldenBlock == null) return;
+        world.spawnParticle(Particle.WAX_ON, goldenBlock.getLocation().add(0, 1.1, 0), 4, 0.35, 0.15, 0.35, 0.02);
+    }
+
+    int claimGoldenBlock(final Block landing) {
+        if (goldenBlock == null) return 0;
+        final Location center = goldenBlock.getLocation();
+        final int bonus = JumpScore.goldenBlockBonus(landing.getX() - center.getBlockX(),
+                                                     landing.getY() - center.getBlockY(),
+                                                     landing.getZ() - center.getBlockZ());
+        if (bonus > 0) removeGoldenBlock();
+        return bonus;
+    }
+
+    void removeGoldenBlock() {
+        if (goldenBlock == null) return;
+        goldenBlock.remove();
+        goldenBlock = null;
     }
 
     protected void removeRing() {
@@ -125,6 +192,7 @@ public final class GameMap {
     protected void reset() {
         blockCount = 0;
         removeRing();
+        removeGoldenBlock();
         if (skulls.size() > 0) {
             for (Block b : skulls) {
                 b.setType(Material.AIR);
