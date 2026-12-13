@@ -52,8 +52,7 @@ public final class Games {
         pending.removeAll(playerIds);
     }
 
-    protected VertigoGame selectGame(final Player player) {
-        final UUID uuid = player.getUniqueId();
+    protected VertigoGame selectGame(final UUID uuid) {
         if (pending.contains(uuid)) return null;
         final UUID assignedWorld = assignments.get(uuid);
         VertigoGame smallest = null;

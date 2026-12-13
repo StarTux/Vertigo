@@ -9,15 +9,20 @@ import com.cavetale.mytems.item.trophy.TrophyCategory;
 import com.winthier.creative.BuildWorld;
 import com.winthier.creative.file.Files;
 import com.winthier.creative.vote.MapVote;
+import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import lombok.Getter;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -34,8 +39,8 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.spigotmc.event.player.PlayerSpawnLocationEvent;
 import static com.cavetale.core.font.VanillaItems.WATER_BUCKET;
 import static com.cavetale.server.ServerPlugin.serverSidebar;
 import static net.kyori.adventure.text.Component.join;
@@ -205,10 +210,21 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onPlayerSpawnLocation(final PlayerSpawnLocationEvent event) {
-        final Player player = event.getPlayer();
-        final VertigoGame game = games.selectGame(player);
-        event.setSpawnLocation(game != null ? game.getSpawnLocation() : getLobbyWorld().getSpawnLocation());
+    public void onAsyncPlayerSpawnLocation(final AsyncPlayerSpawnLocationEvent event) {
+        final UUID uuid = event.getConnection().getProfile().getId();
+        try {
+            final Location location = Bukkit.getScheduler().callSyncMethod(this, () -> {
+                    final VertigoGame game = games.selectGame(uuid);
+                    return game != null ? game.getSpawnLocation() : getLobbyWorld().getSpawnLocation();
+                }).get();
+            event.setSpawnLocation(location);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        } catch (final CancellationException | IllegalPluginAccessException exception) {
+            // The plugin was disabled while the player was joining.
+        } catch (final ExecutionException exception) {
+            throw new IllegalStateException("Could not resolve spawn location for " + uuid, exception.getCause());
+        }
     }
 
     @EventHandler

@@ -9,6 +9,7 @@ import com.cavetale.mytems.item.font.Glyph;
 import com.winthier.creative.BuildWorld;
 import com.winthier.creative.file.Files;
 import com.winthier.creative.review.MapReview;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -134,7 +135,7 @@ public final class VertigoGame {
         jumpers.clear();
         updateBossBar(0);
         world.setDifficulty(Difficulty.PEACEFUL);
-        world.setPVP(false);
+        world.setGameRule(GameRules.PVP, false);
         world.setGameRule(GameRules.BLOCK_DROPS, false);
         world.setGameRule(GameRules.SPAWN_MOBS, false);
         world.setGameRule(GameRules.SPECTATORS_GENERATE_CHUNKS, false);
@@ -658,7 +659,7 @@ public final class VertigoGame {
         }
         head.setBlockData(skullData);
         Skull s = (Skull) head.getState();
-        s.setPlayerProfile(player.getPlayerProfile());
+        s.setProfile(ResolvableProfile.resolvableProfile(player.getPlayerProfile()));
         s.update();
         map.addBlock();
         map.addSkull(head);
