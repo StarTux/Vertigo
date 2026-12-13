@@ -394,7 +394,7 @@ public final class VertigoGame {
             Player player = currentJumper.getPlayer();
             if (player == null) return null;
             if (((LivingEntity) player).isOnGround()) {
-                playerLandedBadly(player, player.getLocation());
+                playerLandedBadly(player, false);
                 return null;
             }
         }
@@ -515,15 +515,12 @@ public final class VertigoGame {
             && player.getGameMode() == GameMode.ADVENTURE;
     }
 
-    protected void playerDamage(Player player, EntityDamageEvent event) {
+    protected void playerDamage(final Player player, final EntityDamageEvent event) {
         if (!isCurrentJumper(player)) return;
         switch (event.getCause()) {
-        case FALL:
-        case VOID:
-        case FIRE:
-        case LAVA:
-            playerLandedBadly(player, player.getLocation());
-        default: break;
+        case VOID -> playerLandedBadly(player, true);
+        case FALL, FIRE, LAVA -> playerLandedBadly(player, false);
+        default -> { }
         }
     }
 
@@ -556,17 +553,24 @@ public final class VertigoGame {
         }
     }
 
-    private void playerLandedBadly(Player player, Location landingLocation) {
-        if (!isCurrentJumper(player)) return;
+    private VertigoPlayer finishLanding(final Player player) {
         final VertigoPlayer vp = currentJumper;
         currentJumper = null;
         player.sendActionBar(empty());
-        world.spawnParticle(Particle.EXPLOSION, landingLocation, 50, .5f, .5f, .5f, .5f);
-        vp.setSpectator();
-        player.setVelocity(new Vector(0, 0, 0));
+        player.setGameMode(GameMode.SPECTATOR);
+        player.setVelocity(new Vector());
         player.setFallDistance(0);
-        player.teleport(vp.getSpawnLocation());
-        //player.playSound(player.getEyeLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, SoundCategory.MASTER, 1, 1);
+        return vp;
+    }
+
+    private void playerLandedBadly(final Player player, final boolean fellIntoVoid) {
+        if (!isCurrentJumper(player)) return;
+        final VertigoPlayer vp = finishLanding(player);
+        if (fellIntoVoid) {
+            player.teleport(vp.getSpawnLocation());
+        } else {
+            world.spawnParticle(Particle.EXPLOSION, player.getLocation(), 50, .5f, .5f, .5f, .5f);
+        }
         Component msg = textOfChildren(text("Splat! ", RED), text(player.getName(), DARK_AQUA));
         int score = 0;
         if (currentJumperPassedRing) {
@@ -580,15 +584,9 @@ public final class VertigoGame {
         playSoundForAllPlayers(Sound.ENTITY_PLAYER_BIG_FALL);
     }
 
-    private void playerLandedInWater(Player player, Location landingLocation) {
+    private void playerLandedInWater(final Player player, final Location landingLocation) {
         if (!isCurrentJumper(player)) return;
-        final VertigoPlayer vp = currentJumper;
-        currentJumper = null;
-        player.sendActionBar(empty());
-        vp.setSpectator();
-        player.setVelocity(new Vector(0, 0, 0));
-        player.setFallDistance(0);
-        player.teleport(vp.getSpawnLocation());
+        final VertigoPlayer vp = finishLanding(player);
         int score = 1;
         Block block = landingLocation.getBlock();
         // Find adjacent blocks to calculate score.
