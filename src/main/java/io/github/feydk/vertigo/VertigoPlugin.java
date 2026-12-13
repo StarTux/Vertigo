@@ -81,7 +81,6 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         games.disable();
         saveState();
-        games.disable();
         serverSidebar(null);
         MapVote.stop(MINIGAME_TYPE);
     }
