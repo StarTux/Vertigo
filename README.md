@@ -10,15 +10,16 @@ Players with lower scores jump first each round. You have 20 seconds to start yo
 
 ## Scoring
 
-A water landing earns **1 point** plus these bonuses.
+A water landing earns **2 points** plus these bonuses.
 
-- **1 point** for each filled block directly north, south, east or west of your landing.
-- **1 point** for every two filled diagonal neighbors, up to 2 points.
-- **3 points** for diving through a golden ring on the way down.
+- **2 points** for each filled block directly north, south, east or west.
+- **1 point** for each filled diagonal neighbor.
+- **4 extra points** for a **Bullseye** when all four cardinal neighbors are filled.
+- **6 points** for diving through a golden ring on the way down.
 
-The maximum is **10 points** for a ring dive into water surrounded by eight filled blocks.
+The maximum is **24 points** for a ring dive into water surrounded by eight filled blocks. The score breakdown floats above the landing spot for three seconds.
 
-Each round has a 50% chance of spawning a golden ring if there’s room for one. If you pass through it and splat, you still earn **1 point**. A splat without a ring earns nothing.
+Each round has a 50% chance of spawning a golden ring if there’s room for one. If you pass through it and splat, you still earn **2 points**. A splat without a ring earns nothing.
 
 ## Winning
 

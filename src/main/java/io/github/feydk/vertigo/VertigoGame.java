@@ -37,8 +37,10 @@ import org.bukkit.block.Skull;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Rotatable;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
@@ -572,12 +574,11 @@ public final class VertigoGame {
             world.spawnParticle(Particle.EXPLOSION, player.getLocation(), 50, .5f, .5f, .5f, .5f);
         }
         Component msg = textOfChildren(text("Splat! ", RED), text(player.getName(), DARK_AQUA));
-        int score = 0;
+        final int score = JumpScore.splat(currentJumperPassedRing);
         if (currentJumperPassedRing) {
-            score += 1;
             vp.score += score;
             map.removeRing();
-            msg = textOfChildren(text("Splat! ", RED), text(player.getName() + " ", DARK_AQUA), text(score + " point", GOLD));
+            msg = textOfChildren(text("Splat! ", RED), text(player.getName() + " ", DARK_AQUA), text(score + " points", GOLD));
         }
         sendTitleToAllPlayers(empty(), msg);
         sendMsgToAllPlayers(msg);
@@ -587,7 +588,6 @@ public final class VertigoGame {
     private void playerLandedInWater(final Player player, final Location landingLocation) {
         if (!isCurrentJumper(player)) return;
         final VertigoPlayer vp = finishLanding(player);
-        int score = 1;
         Block block = landingLocation.getBlock();
         // Find adjacent blocks to calculate score.
         int adjacentBlocks = 0;
@@ -602,29 +602,29 @@ public final class VertigoGame {
                 diagonalBlocks += 1;
             }
         }
-        int diagonalScore = diagonalBlocks / 2;
-        score += adjacentBlocks + diagonalScore;
-        if (currentJumperPassedRing) {
-            score += 3;
-            map.removeRing();
-        }
-        Component msg = join(noSeparators(),
-                             text(tiny("Splash! "), BLUE),
-                             text(player.getName(), WHITE),
-                             (adjacentBlocks == 0 ? empty() : text(tiny(" adjacent") + adjacentBlocks, GRAY)),
-                             (diagonalScore == 0 ? empty() : text(tiny(" diagonal") + diagonalScore, GRAY)),
-                             (!currentJumperPassedRing ? empty() : text(tiny(" ring") + 3, GRAY)),
-                             text(tiny(" total"), GRAY),
-                             text(score, GOLD));
+        final JumpScore score = new JumpScore(adjacentBlocks, diagonalBlocks, currentJumperPassedRing);
+        if (score.ring()) map.removeRing();
+        vp.score += score.total();
+        final Component result = score.bullseye() ? text("Bullseye!", GOLD, BOLD) : text("Splash!", AQUA);
+        final Component points = text("+" + score.total() + " points", GOLD);
+        final List<Component> bonuses = new ArrayList<>();
+        bonuses.add(text(JumpScore.SPLASH + " splash", AQUA));
+        if (score.adjacent() > 0) bonuses.add(text(score.adjacentPoints() + " adjacent", WHITE));
+        if (score.diagonal() > 0) bonuses.add(text(score.diagonal() + " diagonal", WHITE));
+        if (score.bullseye()) bonuses.add(text(JumpScore.BULLSEYE + " bullseye", GOLD));
+        if (score.ring()) bonuses.add(text(JumpScore.RING + " ring", GOLD));
+        final Component breakdown = join(separator(text(" · ", GRAY)), bonuses);
+        final Component msg = textOfChildren(result, space(), text(player.getName(), WHITE), space(), points);
         sendTitleToAllPlayers(empty(), msg);
-        sendMsgToAllPlayers(msg);
-        if (currentJumperPassedRing) {
+        sendMsgToAllPlayers(textOfChildren(msg, space(), breakdown));
+        player.showTitle(title(empty(), textOfChildren(result, space(), points)));
+        if (score.bullseye()) {
+            playSoundForAllPlayers(Sound.UI_TOAST_CHALLENGE_COMPLETE);
+        } else if (score.ring()) {
             playSoundForAllPlayers(Sound.ENTITY_PLAYER_LEVELUP);
         } else {
             playSoundForAllPlayers(Sound.ENTITY_PLAYER_SPLASH_HIGH_SPEED);
         }
-        player.showTitle(title(empty(), textOfChildren(text("Splash! ", BLUE), text(score + " point" + (score > 1 ? "s" : ""), GOLD))));
-        vp.score += score;
         world.spawnParticle(Particle.SPLASH, landingLocation, 50, .5f, 4f, .5f, .1f);
         ItemStack r = map.getRandomBlock();
         landingLocation.getBlock().setType(r.getType(), true);
@@ -662,6 +662,20 @@ public final class VertigoGame {
         s.update();
         map.addBlock();
         map.addSkull(head);
+        final Component label = textOfChildren(score.bullseye() ? textOfChildren(result, space()) : empty(),
+                                               points, Component.newline(), breakdown);
+        showLandingScore(block, label);
+    }
+
+    private void showLandingScore(final Block block, final Component label) {
+        final Location location = block.getLocation().add(0.5, 2.0, 0.5);
+        final TextDisplay display = world.spawn(location, TextDisplay.class, entity -> {
+            entity.setPersistent(false);
+            entity.setBillboard(Display.Billboard.CENTER);
+            entity.setShadowed(true);
+            entity.text(label);
+        });
+        Bukkit.getScheduler().runTaskLater(plugin, display::remove, 60L);
     }
 
     private void playerTimedOut(final VertigoPlayer vp) {
