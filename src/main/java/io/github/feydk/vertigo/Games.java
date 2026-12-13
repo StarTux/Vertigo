@@ -27,6 +27,20 @@ public final class Games {
     private final Map<UUID, UUID> assignments = new HashMap<>();
     private final Set<UUID> pending = new HashSet<>();
 
+    // Aim for four players per group, distributing any remainder evenly.
+    static <T> List<List<T>> splitGroups(final List<T> players) {
+        if (players.isEmpty()) return List.of();
+        final int groupCount = Math.max(1, Math.round(players.size() / 4f));
+        final List<List<T>> groups = new ArrayList<>(groupCount);
+        for (int i = 0; i < groupCount; i += 1) {
+            groups.add(new ArrayList<>());
+        }
+        for (int i = 0; i < players.size(); i += 1) {
+            groups.get(i % groupCount).add(players.get(i));
+        }
+        return groups;
+    }
+
     protected void beginVoteGroups(final List<Player> players) {
         assignments.clear();
         pending.clear();

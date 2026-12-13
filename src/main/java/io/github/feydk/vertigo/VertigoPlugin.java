@@ -156,23 +156,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                                 final List<Player> players = new ArrayList<>(getLobbyWorld().getPlayers());
                                 games.beginVoteGroups(players);
                                 Collections.shuffle(players);
-                                List<List<Player>> groups = new ArrayList<>();
-                                final int desiredGroupSize = 4;
-                                if (players.size() < desiredGroupSize) {
-                                    groups.add(List.copyOf(players));
-                                    players.clear();
-                                }
-                                while (players.size() >= desiredGroupSize) {
-                                    List<Player> currentGroup = new ArrayList<>();
-                                    groups.add(currentGroup);
-                                    for (int i = 0; i < desiredGroupSize; i += 1) {
-                                        currentGroup.add(players.remove(players.size() - 1));
-                                    }
-                                }
-                                for (int i = 0; i < players.size(); i += 1) {
-                                    groups.get(i % groups.size()).add(players.get(i));
-                                }
-                                for (List<Player> group : groups) {
+                                for (final List<Player> group : Games.splitGroups(players)) {
                                     v.findAndLoadWinnersFor(group, result -> {
                                             if (!isEnabled()) {
                                                 result.delete();
