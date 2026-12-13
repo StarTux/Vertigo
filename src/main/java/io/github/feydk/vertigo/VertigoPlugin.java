@@ -129,7 +129,15 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
             serverSidebar(null);
             return;
         }
-        lobbyBossBar.name(TITLE);
+        if (state.event && !publicGames.isEmpty()) {
+            final long remaining = publicGames.stream().filter(VertigoGame::isInProgress).count();
+            final String message = remaining == 0 ? "All games finished"
+                : remaining == 1 ? "1 game still in progress"
+                : remaining + " games still in progress";
+            lobbyBossBar.name(text(message, AQUA));
+        } else {
+            lobbyBossBar.name(TITLE);
+        }
         lobbyBossBar.color(BossBar.Color.WHITE);
         // Update the Server Sidebar and start or stop the minigame
         // vote.
