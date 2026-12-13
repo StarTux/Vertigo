@@ -2,6 +2,7 @@ package io.github.feydk.vertigo;
 
 import com.winthier.creative.BuildWorld;
 import com.winthier.creative.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.logging.Level;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -22,6 +25,11 @@ import static io.github.feydk.vertigo.VertigoPlugin.plugin;
  * Manager for all games.  Creation and destruction happens here.
  */
 public final class Games {
+    private static final int SCAN_STEPS_PER_TICK = 4;
+    private final ArrayDeque<Preparation> preparing = new ArrayDeque<>();
+
+    private record Preparation(VertigoGame game, List<UUID> players, long deadline) { }
+
     @Getter private final Map<String, VertigoGame> worldGameMap = new HashMap<>();
 
     // One vote can create several worlds. Keep assignments even after a world is discarded.
@@ -48,8 +56,12 @@ public final class Games {
         for (final Player player : players) pending.add(player.getUniqueId());
     }
 
-    protected void groupLoaded(final List<UUID> playerIds) {
-        pending.removeAll(playerIds);
+    boolean isPending(final UUID uuid) {
+        return pending.contains(uuid);
+    }
+
+    boolean isPreparing() {
+        return !preparing.isEmpty();
     }
 
     protected VertigoGame selectGame(final UUID uuid) {
@@ -81,6 +93,7 @@ public final class Games {
     protected void enable() { }
 
     protected void disable() {
+        while (!preparing.isEmpty()) preparing.removeFirst().game().discard();
         for (VertigoGame it : worldGameMap.values()) {
             it.discard();
         }
@@ -136,29 +149,55 @@ public final class Games {
         if (game != null) callback.accept(game);
     }
 
-    public VertigoGame startGame(final World world, final BuildWorld buildWorld, final List<Player> players, final boolean testing) {
-        VertigoGame game = null;
-        boolean started = false;
+    void prepareGame(final World world, final BuildWorld buildWorld, final List<UUID> players, final boolean testing) {
+        pending.addAll(players);
         try {
-            game = new VertigoGame(plugin(), world, buildWorld);
+            final VertigoGame game = new VertigoGame(plugin(), world, buildWorld);
             game.setTesting(testing);
-            if (!game.setup(Bukkit.getConsoleSender())) return null;
+            game.setup();
+            preparing.addLast(new Preparation(game, List.copyOf(players), System.nanoTime() + TimeUnit.MINUTES.toNanos(1)));
+        } catch (final RuntimeException exception) {
+            pending.removeAll(players);
+            Files.deleteWorld(world);
+            throw exception;
+        }
+    }
+
+    private void advancePreparation(final Preparation preparation) {
+        final VertigoGame game = preparation.game();
+        boolean keep = false;
+        try {
+            if (System.nanoTime() - preparation.deadline() >= 0) {
+                game.warn("Timed out scanning map");
+                return;
+            }
+            if (!game.map.scanNextChunk()) {
+                preparing.addLast(preparation);
+                keep = true;
+                return;
+            }
+            if (!game.finishSetup(Bukkit.getConsoleSender())) return;
+            final List<Player> players = new ArrayList<>();
+            for (final UUID uuid : preparation.players()) {
+                final Player player = Bukkit.getPlayer(uuid);
+                if (player != null && player.getWorld().equals(plugin().getLobbyWorld())) players.add(player);
+            }
+            if (players.isEmpty()) return;
+            pending.removeAll(preparation.players());
             game.ready(Bukkit.getConsoleSender());
             game.setPublicGame(true);
             worldGameMap.put(game.getPath(), game);
-            for (final Player player : players) {
-                admit(game, player);
-            }
+            for (final Player player : players) admit(game, player);
             game.start();
-            buildWorld.announceMap(world);
-            started = true;
-            return game;
+            game.buildWorld.announceMap(game.world);
+            keep = true;
+        } catch (final RuntimeException exception) {
+            plugin().getLogger().log(Level.SEVERE, "Failed to prepare " + game.getPath(), exception);
         } finally {
-            if (game == null) {
-                Files.deleteWorld(world);
-            } else if (!started) {
+            if (!keep) {
+                pending.removeAll(preparation.players());
                 worldGameMap.remove(game.getPath(), game);
-                assignments.values().removeIf(world.getUID()::equals);
+                assignments.values().removeIf(game.world.getUID()::equals);
                 game.discard();
             }
         }
@@ -173,6 +212,12 @@ public final class Games {
      * Called by plugin.
      */
     protected void tick() {
+        // Share the scan budget across all groups, even when the chunks are cached.
+        final long start = System.nanoTime();
+        for (int i = 0; i < SCAN_STEPS_PER_TICK && !preparing.isEmpty(); i++) {
+            advancePreparation(preparing.removeFirst());
+            if (System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(2)) break;
+        }
         for (VertigoGame game : List.copyOf(worldGameMap.values())) {
             if (game.state == VertigoGame.GameState.ENDED && game.stateTicks > 20L * 30L) {
                 discard(game);

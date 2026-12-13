@@ -1,9 +1,11 @@
 package io.github.feydk.vertigo;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Chunk;
 import org.bukkit.Color;
@@ -30,6 +32,8 @@ import static org.bukkit.block.sign.Side.FRONT;
 
 public final class GameMap {
     private static final int CHUNK_RADIUS = 3;
+    private static final int SCAN_WIDTH = CHUNK_RADIUS * 2 + 1;
+    private static final int MAX_PENDING_CHUNKS = 8;
     private static final double RING_CHANCE = 0.5;
     private static final int RING_PLACEMENT_ATTEMPTS = 10;
 
@@ -44,7 +48,11 @@ public final class GameMap {
     private int time;
     private boolean lockTime;
 
-    private World world;
+    private final World world;
+    private final ArrayDeque<CompletableFuture<Chunk>> chunks = new ArrayDeque<>();
+    private final int centerX;
+    private final int centerZ;
+    private int requestedChunks;
     private VertigoGame game;
     private boolean spawnLocationsRandomized;
     private int spawnLocationIter = 0;
@@ -65,6 +73,10 @@ public final class GameMap {
 
     protected GameMap(final VertigoGame game) {
         this.game = game;
+        this.world = game.world;
+        final Location spawn = world.getSpawnLocation();
+        centerX = spawn.getBlockX() >> 4;
+        centerZ = spawn.getBlockZ() >> 4;
     }
 
     protected void addBlock() {
@@ -263,18 +275,28 @@ public final class GameMap {
         return spawnLocations.get(i);
     }
 
-    protected boolean process(Chunk startingChunk) {
-        world = startingChunk.getWorld();
-        int cx = startingChunk.getX();
-        int cz = startingChunk.getZ();
-        for (int dx = -CHUNK_RADIUS; dx <= CHUNK_RADIUS; dx++) {
-            for (int dz = -CHUNK_RADIUS; dz <= CHUNK_RADIUS; dz++) {
-                int x = cx + dx;
-                int z = cz + dz;
-                // Find signs to register the blocks used in the map.
-                findChunkSigns(x, z);
-            }
+    // Called on the server thread. Preserve scan order even if loads finish out of order.
+    boolean scanNextChunk() {
+        if (requestedChunks < SCAN_WIDTH * SCAN_WIDTH && chunks.size() < MAX_PENDING_CHUNKS) {
+            final int x = centerX + requestedChunks / SCAN_WIDTH - CHUNK_RADIUS;
+            final int z = centerZ + requestedChunks % SCAN_WIDTH - CHUNK_RADIUS;
+            // Ungenerated chunks cannot contain map markers.
+            chunks.addLast(world.getChunkAtAsync(x, z, false));
+            requestedChunks++;
         }
+        if (!chunks.getFirst().isDone()) return false;
+        final Chunk chunk = chunks.removeFirst().join();
+        if (chunk != null) {
+            if (!chunk.isLoaded()) {
+                chunks.addFirst(world.getChunkAtAsync(chunk.getX(), chunk.getZ(), false));
+                return false;
+            }
+            findChunkSigns(chunk);
+        }
+        return requestedChunks == SCAN_WIDTH * SCAN_WIDTH && chunks.isEmpty();
+    }
+
+    boolean validate() {
         if (jumpSpots.size() == 0) {
             if (game.plugin.debug) {
                 game.warn("No [JUMP] sign was found. At least one is required.");
@@ -330,11 +352,8 @@ public final class GameMap {
     }
 
     // Searches a chunk for map configuration signs.
-    private void findChunkSigns(int x, int z) {
-        // Process the chunk.
-        Chunk chunk = world.getChunkAt(x, z);
-        chunk.load();
-        for (BlockState state : chunk.getTileEntities()) {
+    private void findChunkSigns(final Chunk chunk) {
+        for (final BlockState state : chunk.getTileEntities(false)) {
             if (state instanceof Chest) {
                 Chest chestBlock = (Chest) state;
                 if (chestBlock.customName() != null && plainText().serialize(chestBlock.customName()).equalsIgnoreCase("[blocks]")) {

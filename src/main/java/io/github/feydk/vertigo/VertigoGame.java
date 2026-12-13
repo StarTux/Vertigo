@@ -128,7 +128,7 @@ public final class VertigoGame {
         this.bossBar = BossBar.bossBar(plugin.TITLE, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
     }
 
-    protected boolean setup(CommandSender admin) {
+    protected void setup() {
         shutdown = false;
         players.clear();
         jumpers.clear();
@@ -151,7 +151,10 @@ public final class VertigoGame {
             world.getWorldBorder().setSize(2048);
         }
         map = new GameMap(this);
-        boolean ready = map.process(getSpawnLocation().getChunk());
+    }
+
+    boolean finishSetup(final CommandSender admin) {
+        final boolean ready = map.validate();
         if (ready) {
             if (map.getStartingTime() == -1) {
                 world.setTime(1000L);

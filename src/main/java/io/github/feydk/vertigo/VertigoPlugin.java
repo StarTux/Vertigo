@@ -107,14 +107,19 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     private boolean loadingGroups() {
         // Stopping a finished vote also cancels group worlds still loading.
         final MapVote vote = MapVote.of(MINIGAME_TYPE);
-        return vote != null && vote.getLoadingWorlds() > 0;
+        return games.isPreparing() || (vote != null && vote.getLoadingWorlds() > 0);
     }
 
     private void tick() {
         games.tick();
         final List<Player> online = new ArrayList<>(getLobbyWorld().getPlayers());
         final List<VertigoGame> publicGames = games.getPublicGames();
-        if (loadingGroups()) return;
+        if (loadingGroups()) {
+            lobbyBossBar.name(text("Preparing maps...", AQUA));
+            lobbyBossBar.progress(0f);
+            lobbyBossBar.color(BossBar.Color.BLUE);
+            return;
+        }
         if (publicGames.isEmpty() && online.size() < 2) {
             // Nothing is going on.  Reset everything.
             MapVote.stop(MINIGAME_TYPE);
@@ -124,6 +129,8 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
             serverSidebar(null);
             return;
         }
+        lobbyBossBar.name(TITLE);
+        lobbyBossBar.color(BossBar.Color.WHITE);
         // Update the Server Sidebar and start or stop the minigame
         // vote.
         if (publicGames.size() > 1) {
@@ -167,17 +174,8 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                                                 result.delete();
                                                 return;
                                             }
-                                            games.groupLoaded(result.getPlayerIds());
-                                            final List<Player> members = result.getPlayers();
-                                            members.removeIf(player -> !player.getWorld().equals(getLobbyWorld()));
-                                            if (members.isEmpty()) {
-                                                result.delete();
-                                                return;
-                                            }
-                                            getLogger().info("Group game: " + result.getLocalWorldCopy()
-                                                             + ", " + result.getBuildWorldWinner().getPath()
-                                                             + ", " + members.stream().map(Player::getName).toList());
-                                            games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), members, false);
+                                            games.prepareGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(),
+                                                              result.getPlayerIds(), false);
                                         });
                                 }
                             });
@@ -200,7 +198,11 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                     MapVote.stop(MINIGAME_TYPE);
                     if (!games.hasPublicGame()) games.beginVoteGroups(List.of());
                 }
-                games.startGame(world, buildWorld, getLobbyWorld().getPlayers(), testing);
+                final List<UUID> players = getLobbyWorld().getPlayers().stream()
+                    .map(Player::getUniqueId)
+                    .filter(uuid -> !games.isPending(uuid))
+                    .toList();
+                games.prepareGame(world, buildWorld, players, testing);
             });
     }
 
