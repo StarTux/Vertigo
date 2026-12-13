@@ -1,6 +1,7 @@
 package io.github.feydk.vertigo;
 
 import com.winthier.creative.BuildWorld;
+import com.winthier.creative.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -137,21 +138,31 @@ public final class Games {
     }
 
     public VertigoGame startGame(final World world, final BuildWorld buildWorld, final List<Player> players, final boolean testing) {
-        final VertigoGame game = new VertigoGame(plugin(), world, buildWorld);
-        game.setTesting(testing);
-        if (!game.setup(Bukkit.getConsoleSender())) {
-            game.discard();
-            return null;
+        VertigoGame game = null;
+        boolean started = false;
+        try {
+            game = new VertigoGame(plugin(), world, buildWorld);
+            game.setTesting(testing);
+            if (!game.setup(Bukkit.getConsoleSender())) return null;
+            game.ready(Bukkit.getConsoleSender());
+            game.setPublicGame(true);
+            worldGameMap.put(game.getPath(), game);
+            for (final Player player : players) {
+                admit(game, player);
+            }
+            game.start();
+            buildWorld.announceMap(world);
+            started = true;
+            return game;
+        } finally {
+            if (game == null) {
+                Files.deleteWorld(world);
+            } else if (!started) {
+                worldGameMap.remove(game.getPath(), game);
+                assignments.values().removeIf(world.getUID()::equals);
+                game.discard();
+            }
         }
-        game.ready(Bukkit.getConsoleSender());
-        game.setPublicGame(true);
-        worldGameMap.put(game.getPath(), game);
-        for (final Player player : players) {
-            admit(game, player);
-        }
-        game.start();
-        buildWorld.announceMap(world);
-        return game;
     }
 
     public void discard(VertigoGame game) {
