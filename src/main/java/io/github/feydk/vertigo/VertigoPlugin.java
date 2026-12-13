@@ -7,6 +7,7 @@ import com.cavetale.core.font.VanillaItems;
 import com.cavetale.fam.trophy.Highscore;
 import com.cavetale.mytems.item.trophy.TrophyCategory;
 import com.winthier.creative.BuildWorld;
+import com.winthier.creative.file.Files;
 import com.winthier.creative.vote.MapVote;
 import java.io.File;
 import java.util.ArrayList;
@@ -100,10 +101,17 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
         return Bukkit.getWorlds().get(0);
     }
 
+    private boolean loadingGroups() {
+        // Stopping a finished vote also cancels group worlds still loading.
+        final MapVote vote = MapVote.of(MINIGAME_TYPE);
+        return vote != null && vote.getLoadingWorlds() > 0;
+    }
+
     private void tick() {
         games.tick();
         final List<Player> online = new ArrayList<>(getLobbyWorld().getPlayers());
         final List<VertigoGame> publicGames = games.getPublicGames();
+        if (loadingGroups()) return;
         if (publicGames.isEmpty() && online.size() < 2) {
             // Nothing is going on.  Reset everything.
             MapVote.stop(MINIGAME_TYPE);
@@ -145,17 +153,10 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
             } else {
                 MapVote.start(MINIGAME_TYPE, vote -> {
                         vote.setTitle(TITLE);
-                        vote.setCallback(result -> {
-                                // This will be cancelled by
-                                // setVoteHandler, but we're keeping
-                                // it for documentation.
-                                VertigoGame newGame = games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), getLobbyWorld().getPlayers());
-                                newGame.setPublicGame(true);
-                            });
                         vote.setLobbyWorld(getLobbyWorld());
                         vote.setVoteHandler(v -> {
-                                final List<Player> allPlayers = getLobbyWorld().getPlayers();
-                                final List<Player> players = new ArrayList<>(allPlayers);
+                                final List<Player> players = new ArrayList<>(getLobbyWorld().getPlayers());
+                                games.beginVoteGroups(players);
                                 Collections.shuffle(players);
                                 List<List<Player>> groups = new ArrayList<>();
                                 final int desiredGroupSize = 4;
@@ -175,14 +176,21 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
                                 }
                                 for (List<Player> group : groups) {
                                     v.findAndLoadWinnersFor(group, result -> {
-                                            List<String> names = new ArrayList<>();
-                                            for (var p : group) names.add(p.getName());
+                                            if (!isEnabled()) {
+                                                result.delete();
+                                                return;
+                                            }
+                                            games.groupLoaded(result.getPlayerIds());
+                                            final List<Player> members = result.getPlayers();
+                                            members.removeIf(player -> !player.getWorld().equals(getLobbyWorld()));
+                                            if (members.isEmpty()) {
+                                                result.delete();
+                                                return;
+                                            }
                                             getLogger().info("Group game: " + result.getLocalWorldCopy()
                                                              + ", " + result.getBuildWorldWinner().getPath()
-                                                             + ", " + String.join(" ", names));
-                                            VertigoGame newGame = games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), group);
-                                            newGame.setPublicGame(true);
-                                            for (var p : allPlayers) newGame.addLateJoinBlacklist(p);
+                                                             + ", " + members.stream().map(Player::getName).toList());
+                                            games.startGame(result.getLocalWorldCopy(), result.getBuildWorldWinner(), members);
                                         });
                                 }
                             });
@@ -192,13 +200,21 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     }
 
     protected void loadAndPlayWorld(BuildWorld buildWorld, Consumer<VertigoGame> callback) {
-        MapVote.stop(MINIGAME_TYPE);
+        if (!loadingGroups()) MapVote.stop(MINIGAME_TYPE);
         if (buildWorld.getRow().parseMinigame() != MINIGAME_TYPE) {
             throw new IllegalStateException("Not a Vertigo world: " + buildWorld.getName());
         }
         buildWorld.makeLocalCopyAsync(world -> {
-                VertigoGame newGame = games.startGame(world, buildWorld, getLobbyWorld().getPlayers());
-                callback.accept(newGame);
+                if (!isEnabled()) {
+                    Files.deleteWorld(world);
+                    return;
+                }
+                if (!loadingGroups()) {
+                    MapVote.stop(MINIGAME_TYPE);
+                    if (!games.hasPublicGame()) games.beginVoteGroups(List.of());
+                }
+                final VertigoGame newGame = games.startGame(world, buildWorld, getLobbyWorld().getPlayers());
+                if (newGame != null) callback.accept(newGame);
             });
     }
 
@@ -208,43 +224,20 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onPlayerSpawnLocation(PlayerSpawnLocationEvent event) {
+    public void onPlayerSpawnLocation(final PlayerSpawnLocationEvent event) {
         final Player player = event.getPlayer();
-        final VertigoGame game = games.at(event.getSpawnLocation());
-        if (game != null && game.world != null) {
-            event.setSpawnLocation(game.getSpawnLocation());
-            return;
-        }
-        int min = 0;
-        VertigoGame publicGame = null;
-        for (var it : games.getPublicGames()) {
-            if (it.findPlayer(player) == null && it.isLateJoinBlacklisted(player)) continue;
-            if (publicGame == null || it.getPlayerCount() < min) {
-                publicGame = it;
-                min = it.getPlayerCount();
-            }
-        }
-        if (publicGame != null) {
-            event.setSpawnLocation(publicGame.getSpawnLocation());
-            return;
-        } else {
-            event.setSpawnLocation(getLobbyWorld().getSpawnLocation());
-        }
+        final VertigoGame game = games.selectGame(player);
+        event.setSpawnLocation(game != null ? game.getSpawnLocation() : getLobbyWorld().getSpawnLocation());
     }
 
-    /**
-     * Late joining if you're not already in a game or were
-     * blacklisted during the previous vote.
-     */
     @EventHandler
-    public void onPlayerJoin(PlayerJoinEvent event) {
+    public void onPlayerJoin(final PlayerJoinEvent event) {
         final Player player = event.getPlayer();
         final VertigoGame game = games.in(player.getWorld());
         if (game != null) {
-            if (game.state != VertigoGame.GameState.ENDED && !game.isLateJoinBlacklisted(player)) {
-                game.joinPlayer(player, false);
-            } else {
-                player.setGameMode(GameMode.SPECTATOR);
+            player.setGameMode(GameMode.SPECTATOR);
+            if (game.isPublicGame() && game.acceptsLateJoins()) {
+                games.admit(game, player);
             }
         } else if (player.getWorld().equals(getLobbyWorld())) {
             player.setGameMode(GameMode.ADVENTURE);

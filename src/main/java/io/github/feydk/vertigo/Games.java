@@ -3,8 +3,11 @@ package io.github.feydk.vertigo;
 import com.winthier.creative.BuildWorld;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.Getter;
 import org.bukkit.Bukkit;
@@ -20,6 +23,47 @@ import static io.github.feydk.vertigo.VertigoPlugin.plugin;
 public final class Games {
     @Getter private final Map<String, VertigoGame> worldGameMap = new HashMap<>();
 
+    // One vote can create several worlds. Keep assignments even after a world is discarded.
+    private final Map<UUID, UUID> assignments = new HashMap<>();
+    private final Set<UUID> pending = new HashSet<>();
+
+    protected void beginVoteGroups(final List<Player> players) {
+        assignments.clear();
+        pending.clear();
+        for (final Player player : players) pending.add(player.getUniqueId());
+    }
+
+    protected void groupLoaded(final List<UUID> playerIds) {
+        pending.removeAll(playerIds);
+    }
+
+    protected VertigoGame selectGame(final Player player) {
+        final UUID uuid = player.getUniqueId();
+        if (pending.contains(uuid)) return null;
+        final UUID assignedWorld = assignments.get(uuid);
+        VertigoGame smallest = null;
+        for (final VertigoGame game : worldGameMap.values()) {
+            if (!game.isPublicGame() || !game.isInProgress()) continue;
+            if (assignedWorld != null) {
+                if (assignedWorld.equals(game.world.getUID())) return game;
+                continue;
+            }
+            if (!game.acceptsLateJoins()) continue;
+            if (smallest == null || game.getPlayerCount() < smallest.getPlayerCount()) {
+                smallest = game;
+            }
+        }
+        return smallest;
+    }
+
+    protected void admit(final VertigoGame game, final Player player) {
+        final UUID uuid = player.getUniqueId();
+        if (pending.contains(uuid)) return;
+        if (assignments.putIfAbsent(uuid, game.world.getUID()) == null) {
+            game.joinPlayer(player);
+        }
+    }
+
     protected void enable() { }
 
     protected void disable() {
@@ -27,6 +71,8 @@ public final class Games {
             it.discard();
         }
         worldGameMap.clear();
+        assignments.clear();
+        pending.clear();
     }
 
     public VertigoGame getFirstGame() {
@@ -76,18 +122,19 @@ public final class Games {
         if (game != null) callback.accept(game);
     }
 
-    public VertigoGame startGame(World world, BuildWorld buildWorld, List<Player> players) {
-        VertigoGame game = new VertigoGame(plugin(), world, buildWorld);
-        if (game.setup(Bukkit.getConsoleSender())) {
-            game.ready(Bukkit.getConsoleSender());
-            for (Player player : players) {
-                game.joinPlayer(player, false); // Player, isSpectator
-            }
-            game.start();
-        } else {
+    public VertigoGame startGame(final World world, final BuildWorld buildWorld, final List<Player> players) {
+        final VertigoGame game = new VertigoGame(plugin(), world, buildWorld);
+        if (!game.setup(Bukkit.getConsoleSender())) {
             game.discard();
+            return null;
         }
+        game.ready(Bukkit.getConsoleSender());
+        game.setPublicGame(true);
         worldGameMap.put(game.getPath(), game);
+        for (final Player player : players) {
+            admit(game, player);
+        }
+        game.start();
         buildWorld.announceMap(world);
         return game;
     }

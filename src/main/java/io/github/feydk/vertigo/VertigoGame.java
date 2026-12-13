@@ -12,7 +12,6 @@ import com.winthier.creative.review.MapReview;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -87,7 +86,6 @@ public final class VertigoGame {
     // Stuff for keeping track of jumpers.
     protected final List<VertigoPlayer> players = new ArrayList<>();
     protected final List<VertigoPlayer> jumpers = new ArrayList<>();
-    protected final HashSet<UUID> lateJoinBlacklist = new HashSet<>();
     private int currentJumperIndex = 0;
     private long jumperTicks = 0;
     private boolean currentJumperHasJumped;
@@ -194,13 +192,13 @@ public final class VertigoGame {
         updateBossBar(0);
     }
 
-    protected void joinPlayer(Player player, boolean spectator) {
+    protected void joinPlayer(final Player player) {
         VertigoPlayer vp = findPlayer(player);
         if (vp == null) {
             vp = new VertigoPlayer(this, player);
             players.add(vp);
         }
-        vp.isPlaying = !spectator;
+        vp.isPlaying = true;
         vp.wasPlaying = vp.isPlaying;
         player.setGameMode(GameMode.SPECTATOR);
         player.removePotionEffect(PotionEffectType.LEVITATION);
@@ -211,7 +209,6 @@ public final class VertigoGame {
         player.setFoodLevel(20);
         player.setSaturation(20f);
         player.setHealth(20.0);
-        lateJoinBlacklist.add(player.getUniqueId());
         if (plugin.state.event && !testing) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ml add " + player.getName());
         }
@@ -895,11 +892,12 @@ public final class VertigoGame {
         }
     }
 
-    public boolean isLateJoinBlacklisted(Player player) {
-        return lateJoinBlacklist.contains(player.getUniqueId());
+    protected boolean isInProgress() {
+        return !shutdown && (state == GameState.COUNTDOWN_TO_START || state == GameState.RUNNING);
     }
 
-    public void addLateJoinBlacklist(Player player) {
-        lateJoinBlacklist.add(player.getUniqueId());
+    protected boolean acceptsLateJoins() {
+        // A new player gets their first turn when the next round is built.
+        return isInProgress() && currentRound < maxRounds;
     }
 }
