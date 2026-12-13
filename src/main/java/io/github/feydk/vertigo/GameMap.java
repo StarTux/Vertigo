@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -24,6 +25,7 @@ import static org.bukkit.block.sign.Side.FRONT;
 public final class GameMap {
     private static final int CHUNK_RADIUS = 3;
     private static final double RING_CHANCE = 0.5;
+    private static final int RING_PLACEMENT_ATTEMPTS = 10;
 
     private List<Location> spawnLocations = new ArrayList<>();
     private List<String> credits = new ArrayList<>();
@@ -43,7 +45,7 @@ public final class GameMap {
 
     // Golden ring stuff.
     Location currentRingCenter = null;
-    private List<Block> currentRing = new ArrayList<>();
+    private List<Block> currentRing = List.of();
 
     // Stuff used for boundaries.
     private List<Location> boundaries = new ArrayList<>();
@@ -78,40 +80,46 @@ public final class GameMap {
     }
 
     protected void removeRing() {
-        if (currentRingCenter != null) {
-            for (Block b : currentRing) {
-                game.world.getBlockAt(b.getLocation()).setType(Material.AIR);
-            }
-            game.world.getBlockAt(currentRingCenter).setType(Material.AIR);
-            currentRing.clear();
-            currentRingCenter = null;
+        for (final Block block : currentRing) {
+            if (block.getType() == Material.GOLD_BLOCK) block.setType(Material.AIR, false);
         }
+        currentRing = List.of();
+        currentRingCenter = null;
     }
 
     boolean spawnRing() {
-        if (Math.random() < RING_CHANCE) {
-            // The upper limit of the ring is 10 blocks below the jump threshold. This is to make sure there's a decent enough chance to actually hit it.
-            // The lower limit is 5 blocks above the boundary.
-            int max = (int) (jumpThreshold.getY() - 10);
-            int min = (int) (maxY + 5);
-            if (max > min) {
-                // Then pick a random location within the boundaries.
-                Random r = new Random(System.currentTimeMillis());
-                int y = r.nextInt(max - min) + min;
-                int x = (int) (r.nextInt((int) (maxX - minX)) + minX);
-                int z = (int) (r.nextInt((int) (maxZ - minZ)) + minZ);
-                currentRingCenter = new Location(game.world, x, y, z);
-                currentRing.add(game.world.getBlockAt(currentRingCenter.clone().add(1, 0, 0)));
-                currentRing.add(game.world.getBlockAt(currentRingCenter.clone().subtract(1, 0, 0)));
-                currentRing.add(game.world.getBlockAt(currentRingCenter.clone().add(0, 0, 1)));
-                currentRing.add(game.world.getBlockAt(currentRingCenter.clone().subtract(0, 0, 1)));
-                for (Block b : currentRing) {
-                    game.world.getBlockAt(b.getLocation()).setType(Material.GOLD_BLOCK);
-                }
-                return true;
-            }
+        final ThreadLocalRandom random = ThreadLocalRandom.current();
+        if (currentRingCenter != null || random.nextDouble() >= RING_CHANCE) return false;
+        final int top = jumpThreshold.getBlockY() - 10;
+        final int bottom = (int) maxY + 5;
+        if (top <= bottom) return false;
+        for (int i = 0; i < RING_PLACEMENT_ATTEMPTS; i += 1) {
+            final int x = random.nextInt((int) minX, (int) maxX);
+            final int y = random.nextInt(bottom, top);
+            final int z = random.nextInt((int) minZ, (int) maxZ);
+            if (tryPlaceRing(world.getBlockAt(x, y, z))) return true;
         }
         return false;
+    }
+
+    private boolean tryPlaceRing(final Block center) {
+        // Leave room to fly through the opening from above and out below.
+        for (int dy = -2; dy <= 2; dy += 1) {
+            if (!center.getRelative(0, dy, 0).isEmpty()) return false;
+        }
+        final List<Block> rim = List.of(center.getRelative(BlockFace.NORTH),
+                                        center.getRelative(BlockFace.EAST),
+                                        center.getRelative(BlockFace.SOUTH),
+                                        center.getRelative(BlockFace.WEST));
+        for (final Block block : rim) {
+            if (!block.isEmpty()) return false;
+        }
+        currentRingCenter = center.getLocation();
+        currentRing = rim;
+        for (final Block block : rim) {
+            block.setType(Material.GOLD_BLOCK, false);
+        }
+        return true;
     }
 
     protected void reset() {

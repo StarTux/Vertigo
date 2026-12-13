@@ -18,7 +18,7 @@ A water landing earns **1 point** plus these bonuses.
 
 The maximum is **10 points** for a ring dive into water surrounded by eight filled blocks.
 
-Each round has a 50% chance of spawning a golden ring. If you pass through it and splat, you still earn **1 point**. A splat without a ring earns nothing.
+Each round has a 50% chance of spawning a golden ring if there’s room for one. If you pass through it and splat, you still earn **1 point**. A splat without a ring earns nothing.
 
 ## Winning
 
