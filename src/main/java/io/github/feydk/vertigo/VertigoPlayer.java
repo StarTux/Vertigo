@@ -14,6 +14,7 @@ public final class VertigoPlayer {
     protected final String name;
     private Location spawnLocation;
 
+    protected boolean disconnected;
     protected boolean isPlaying;
     protected boolean wasPlaying;
     protected int timeouts;
@@ -21,8 +22,9 @@ public final class VertigoPlayer {
     protected int score;
 
     public Player getPlayer() {
+        if (disconnected) return null;
         final Player player = Bukkit.getPlayer(uuid);
-        return player != null && player.getWorld().equals(game.world) ? player : null;
+        return player != null && player.isOnline() && player.getWorld().equals(game.world) ? player : null;
     }
 
     public boolean isActive() {

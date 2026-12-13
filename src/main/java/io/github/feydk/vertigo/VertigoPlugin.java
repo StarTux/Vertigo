@@ -236,7 +236,10 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
         final VertigoGame game = games.in(player.getWorld());
         if (game != null) {
             player.setGameMode(GameMode.SPECTATOR);
-            if (game.isPublicGame() && game.acceptsLateJoins()) {
+            final VertigoPlayer participant = game.findPlayer(player);
+            if (participant != null) {
+                participant.disconnected = false;
+            } else if (game.isPublicGame() && game.acceptsLateJoins()) {
                 games.admit(game, player);
             }
         } else if (player.getWorld().equals(getLobbyWorld())) {
@@ -245,7 +248,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) {
+    public void onPlayerQuit(final PlayerQuitEvent event) {
         final Player player = event.getPlayer();
         games.applyEntity(player, game -> game.playerDidLogout(player));
     }

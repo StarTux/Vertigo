@@ -215,9 +215,11 @@ public final class VertigoGame {
     }
 
     protected void playerDidLogout(final Player player) {
-        if (currentJumper != null && currentJumper.uuid.equals(player.getUniqueId())) {
-            currentJumper = null;
-        }
+        final VertigoPlayer vp = findPlayer(player);
+        if (vp == null) return;
+        // Bukkit can still return this player while the quit event is running.
+        vp.disconnected = true;
+        if (currentJumper == vp) currentJumper = null;
     }
 
     protected void leave(final Player player) {
@@ -231,10 +233,17 @@ public final class VertigoGame {
     }
 
     protected void end() {
-        findWinner();
-        callMatchEvent();
+        if (state == GameState.ENDED) return;
+        final List<VertigoPlayer> standings = activeStandings();
+        final GameState previous = state;
         state = GameState.ENDED;
-        stateChange(GameState.RUNNING, state);
+        currentJumper = null;
+        findWinner(standings);
+        callMatchEvent(standings);
+        stateChange(previous, state);
+        if (plugin.state.event && !testing && !standings.isEmpty()) {
+            rewardPlayers(standings);
+        }
     }
 
     protected void reset() {
@@ -315,8 +324,11 @@ public final class VertigoGame {
     }
 
     // Game is starting. Display a countdown to all players in the game world.
-    private GameState tickCountdown(long theTicks) {
-        long timeLeft = (countdownToStartDuration * 20) - theTicks;
+    private GameState tickCountdown(final long theTicks) {
+        final long timeLeft = (countdownToStartDuration * 20L) - theTicks;
+        final int activeCount = getPlayerCount();
+        if (activeCount > 1) moreThanOnePlayed = true;
+        if (timeLeft <= 0 && activeCount == 0) return GameState.ENDED;
         long seconds = timeLeft / 20;
         double progress = (((double) countdownToStartDuration * 20) - timeLeft) / ((double) countdownToStartDuration * 20);
         updateBossBar(progress);
@@ -417,7 +429,6 @@ public final class VertigoGame {
             currentJumperIndex = -1;
             jumpers.clear();
         } else if (newState == GameState.ENDED) {
-            currentJumper = null;
             if (!winnerName.equals("")) {
                 sendMsgToAllPlayers(textOfChildren(plugin.TITLE, text(" " + winnerName + " wins the game!", BLUE)));
                 if (plugin.state.event && !testing) {
@@ -431,46 +442,42 @@ public final class VertigoGame {
                 Player player = vp.getPlayer();
                 if (player != null) player.setGameMode(GameMode.SPECTATOR);
             }
-            if (plugin.state.event && !players.isEmpty()) {
-                // During and event, we give the winners 10 points,
-                // the 2nd placed players 7 points, then 4, then 1.
-                // And everybody gets some money for their score.
-                players.sort(comparingInt(VertigoPlayer::getScore).reversed());
-                int currentScore = players.get(0).getScore();
-                int scoreBonus = 10;
-                for (VertigoPlayer vp : players) {
-                    if (winnerUuids.contains(vp.uuid)) {
-                        Money.get().give(vp.uuid, 10_000, plugin, "Vertigo Event");
-                    } else {
-                        Money.get().give(vp.uuid, 1000, plugin, "Vertigo Event");
-                    }
-                    if (vp.score > 0) {
-                        if (currentScore != vp.score) {
-                            currentScore = vp.score;
-                            scoreBonus -= 3;
-                        }
-                        if (scoreBonus > 0) {
-                            plugin.getLogger().info(scoreBonus + " bonus points for " + vp.name);
-                            plugin.state.addScore(vp.uuid, scoreBonus);
-                        } else {
-                            plugin.getLogger().info("1 point for " + vp.name);
-                            plugin.state.addScore(vp.uuid, 1);
-                        }
-                    }
+        }
+    }
+
+    private void rewardPlayers(final List<VertigoPlayer> standings) {
+        int currentScore = standings.getFirst().getScore();
+        int scoreBonus = 10;
+        for (final VertigoPlayer vp : standings) {
+            if (winnerUuids.contains(vp.uuid)) {
+                Money.get().give(vp.uuid, 10_000, plugin, "Vertigo Event");
+            } else {
+                Money.get().give(vp.uuid, 1000, plugin, "Vertigo Event");
+            }
+            if (vp.score > 0) {
+                if (currentScore != vp.score) {
+                    currentScore = vp.score;
+                    scoreBonus -= 3;
                 }
-                plugin.saveState();
-                plugin.computeHighscore();
+                if (scoreBonus > 0) {
+                    plugin.getLogger().info(scoreBonus + " bonus points for " + vp.name);
+                    plugin.state.addScore(vp.uuid, scoreBonus);
+                } else {
+                    plugin.getLogger().info("1 point for " + vp.name);
+                    plugin.state.addScore(vp.uuid, 1);
+                }
             }
         }
+        plugin.saveState();
+        plugin.computeHighscore();
     }
 
     private void startRound() {
         // Build jumper list
         jumpers.clear();
-        for (VertigoPlayer vp : players) {
-            if (vp.isActive()) {
-                jumpers.add(vp);
-            }
+        for (final VertigoPlayer vp : players) {
+            vp.order = 0;
+            if (vp.isActive()) jumpers.add(vp);
         }
         if (jumpers.isEmpty()) return;
         // Order jumpers
@@ -706,15 +713,9 @@ public final class VertigoGame {
 
     private void updateBossBar(double progress) {
         if (state == GameState.READY) {
-            int count = 0;
-            for (VertigoPlayer vp : players) {
-                if (vp.isPlaying) {
-                    count++;
-                }
-            }
             bossBar.name(textOfChildren(plugin.TITLE,
                                                text(" waiting for players. ", WHITE),
-                                               text(count, GOLD),
+                                               text(getPlayerCount(), GOLD),
                                                text(" joined so far.", WHITE)));
         } else if (state == GameState.COUNTDOWN_TO_START) {
             bossBar.name(textOfChildren(plugin.TITLE, text(" starting...", WHITE)));
@@ -792,25 +793,21 @@ public final class VertigoGame {
         return findPlayer(player) != null;
     }
 
-    private List<VertigoPlayer> getWinners() {
-        int max = 0;
-        for (VertigoPlayer vp : players) {
-            if (vp.isActive() && vp.score > max) {
-                max = vp.score;
-            }
-        }
-        List<VertigoPlayer> winners = new ArrayList<>(players.size());
-        for (VertigoPlayer vp : players) {
-            if (vp.isActive() && vp.score >= max) {
-                winners.add(vp);
-            }
-        }
-        return winners;
+    private List<VertigoPlayer> activeStandings() {
+        return players.stream()
+            .filter(VertigoPlayer::isActive)
+            .sorted(comparingInt(VertigoPlayer::getScore).reversed())
+            .toList();
     }
 
-    private void findWinner() {
-        List<VertigoPlayer> winners = getWinners();
-        for (var it : winners) winnerUuids.add(it.uuid);
+    private void findWinner(final List<VertigoPlayer> standings) {
+        final List<VertigoPlayer> winners = new ArrayList<>();
+        winnerUuids.clear();
+        for (final VertigoPlayer vp : standings) {
+            if (vp.score != standings.getFirst().score) break;
+            winners.add(vp);
+            winnerUuids.add(vp.uuid);
+        }
         winnerName = "";
         if (winners.size() == 1) {
             winnerName = winners.get(0).name;
@@ -829,11 +826,11 @@ public final class VertigoGame {
         }
     }
 
-    private void callMatchEvent() {
+    private void callMatchEvent(final List<VertigoPlayer> standings) {
         if (testing) return;
         MinigameMatchCompleteEvent event = new MinigameMatchCompleteEvent(MinigameMatchType.VERTIGO);
         if (plugin.state.event) event.addFlags(MinigameFlag.EVENT);
-        for (VertigoPlayer vp : players) {
+        for (final VertigoPlayer vp : standings) {
             if (vp.getScore() <= 0) continue;
             event.addPlayerUuid(vp.uuid);
         }
@@ -853,12 +850,7 @@ public final class VertigoGame {
         lines.add(textOfChildren(text(tiny("round "), GRAY),
                                  text(superscript(currentRound), WHITE),
                                  text("/", GRAY), text(subscript(maxRounds), WHITE)));
-        List<VertigoPlayer> activePlayers = new ArrayList<>();
-        for (VertigoPlayer vp : players) {
-            if (!vp.isPlaying) continue;
-            activePlayers.add(vp);
-        }
-        Collections.sort(activePlayers, comparingInt(VertigoPlayer::getScore).reversed());
+        final List<VertigoPlayer> activePlayers = activeStandings();
         // Notify spectators very clearly at all times.
         VertigoPlayer vertigoPlayer = findPlayer(player);
         if (vertigoPlayer != null) {
