@@ -672,6 +672,7 @@ public final class VertigoGame {
         final TextDisplay display = world.spawn(location, TextDisplay.class, entity -> {
             entity.setPersistent(false);
             entity.setBillboard(Display.Billboard.CENTER);
+            entity.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0));
             entity.setShadowed(true);
             entity.text(label);
         });
