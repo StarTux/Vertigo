@@ -315,12 +315,13 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
             lines.add(state.event ? TOURNAMENT_TITLE : TITLE);
             game.makeSidebar(event.getPlayer(), lines);
             event.bossbar(PlayerHudPriority.HIGH, game.bossBar);
-        } else if (state.event) {
-            lines.add(TOURNAMENT_TITLE);
-            lines.addAll(highscoreLines);
-            event.bossbar(PlayerHudPriority.HIGH, lobbyBossBar);
-        } else if (!MapVote.isActive(MINIGAME_TYPE) || !player.getWorld().equals(getLobbyWorld())) {
-            event.bossbar(PlayerHudPriority.HIGH, lobbyBossBar);
+        } else {
+            if (state.event) {
+                lines.add(TOURNAMENT_TITLE);
+                lines.addAll(highscoreLines);
+            }
+            // Creative's HIGH priority map vote timer takes precedence in the lobby.
+            event.bossbar(PlayerHudPriority.GAME, lobbyBossBar);
         }
         if (!lines.isEmpty()) event.sidebar(PlayerHudPriority.HIGHEST, lines);
     }
