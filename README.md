@@ -1,38 +1,35 @@
 # Vertigo
-A minigame for Spigot-based Minecraft servers. An original concept from [cavetale.com](https://cavetale.com).
 
-In Vertigo, players take turn in jumping from vertigo-inducing heights into a pool of water. If you hit a water block it's filled in with a solid block and you gain points. The more difficult jumps gain even more points.
-The game ends when a player has a lead of 10 points or when the pool has been filled in with blocks.
+Vertigo is a diving minigame for [Cavetale](https://cavetale.com). Players take turns jumping into a pool. Each successful landing fills one water block, leaving a smaller target for the next jumper.
 
-## Info for players
-You join in spectator mode, only switching to adventure mode when it's your turn to jump.
+## Playing a match
 
-You can't eat, break blocks, pick up items, drop items, interact with stuff or use elytra. It's ALL about using your skills to make those jumps.
+Join the Vertigo lobby and vote for a map. When voting ends, the game divides players into groups. You spectate until your turn, then switch to adventure mode on the diving platform.
 
-**It's recommended you empty your inventory before joining. You shouldn't die, but better be safe than sorry.**
+Players with lower scores jump first each round. You have 20 seconds to start your jump. Three timeouts disqualify you from the match.
 
-### Here's how you earn points
-1 point for passing through a golden ring, no matter what.
-+2 points if you land in water.
+## Scoring
 
-1 point if you land in water.
-+1 point for every filled-in block adjacent to the one you landed in.
+A water landing earns **1 point** plus these bonuses.
 
-The absolute max number of points you can get for a single jump is 8; passing through a golden ring, landing in a water block surrounded by 4 filled-in blocks. Are you up for the challenge?
+- **1 point** for each filled block directly north, south, east or west of your landing.
+- **1 point** for every two filled diagonal neighbors, up to 2 points.
+- **3 points** for diving through a golden ring on the way down.
 
-There is a 50% chance a golden ring will spawn at the start of every "round". In an average game you should see a fair amount of golden rings.
+The maximum is **10 points** for a ring dive into water surrounded by eight filled blocks.
 
-### You win..
-If you have a 10 point lead at the start of a "round".
+Each round has a 50% chance of spawning a golden ring. If you pass through it and splat, you still earn **1 point**. A splat without a ring earns nothing.
 
-If you have the most points when all water blocks have been filled in.
+## Winning
 
-If you are the only player left in the game (everyone else quit).
+The match ends after **10 rounds**, when the pool fills up, or when only one competitor remains. The highest score among the remaining competitors wins. Tied leaders share the win.
 
-### How to join a game
-When you're notified a game has been set up, you simply join by clicking the "join" button in chat, or you can just enter **/vertigo**.
+During events, you need at least one point to win or earn rewards. The top three distinct scores earn 10, 7 and 4 event points. Everyone else who finishes with a positive score earns 1 event point. Tied players earn the same bonus.
 
-### How to leave a game
-Simply teleport away, using /spawn, /home or whatever.
+## Joining late and leaving
 
-**Note: when you leave the game world, you're out of the game. If you join again, you'll only be able to spectate.** (Until a new game starts)
+If you arrive during a match, you can join the smallest eligible group. After the countdown, new players get their first turn in the next round. New entries close when the final round starts.
+
+Disconnecting during your turn forfeits that jump. Reconnect while your match is still running to keep your score. Teleporting out of the game world ends your participation.
+
+You can compete in only one group per map vote. If your group finishes early, wait in the lobby for the next vote.
