@@ -68,7 +68,7 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
     }
 
     public void onEnable() {
-        saveDefaultConfig();
+        getDataFolder().mkdirs();
         getServer().getPluginManager().registerEvents(this, this);
         lobbyBossBar = BossBar.bossBar(TITLE, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
         new VertigoAdminCommand(this).enable();

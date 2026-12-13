@@ -22,6 +22,9 @@ import static net.kyori.adventure.text.serializer.plain.PlainTextComponentSerial
 import static org.bukkit.block.sign.Side.FRONT;
 
 public final class GameMap {
+    private static final int CHUNK_RADIUS = 3;
+    private static final double RING_CHANCE = 0.5;
+
     private List<Location> spawnLocations = new ArrayList<>();
     private List<String> credits = new ArrayList<>();
     private List<ItemStack> blocks = new ArrayList<>();
@@ -35,12 +38,10 @@ public final class GameMap {
 
     private World world;
     private VertigoGame game;
-    private int chunkRadius;
     private boolean spawnLocationsRandomized;
     private int spawnLocationIter = 0;
 
     // Golden ring stuff.
-    private double ringChance;
     Location currentRingCenter = null;
     private List<Block> currentRing = new ArrayList<>();
 
@@ -52,10 +53,8 @@ public final class GameMap {
     private double maxZ;
     private double maxY;
 
-    protected GameMap(final int chunkRadius, final VertigoGame game) {
-        this.chunkRadius = chunkRadius;
+    protected GameMap(final VertigoGame game) {
         this.game = game;
-        ringChance = game.plugin.getConfig().getDouble("general.ringChance");
     }
 
     protected void addBlock() {
@@ -90,8 +89,7 @@ public final class GameMap {
     }
 
     boolean spawnRing() {
-        double number = Math.random() * 100;
-        if (number - ringChance <= 0) {
+        if (Math.random() < RING_CHANCE) {
             // The upper limit of the ring is 10 blocks below the jump threshold. This is to make sure there's a decent enough chance to actually hit it.
             // The lower limit is 5 blocks above the boundary.
             int max = (int) (jumpThreshold.getY() - 10);
@@ -193,9 +191,8 @@ public final class GameMap {
         world = startingChunk.getWorld();
         int cx = startingChunk.getX();
         int cz = startingChunk.getZ();
-        // Crawl the map in a <chunkRadius> chunk radius in all directions.
-        for (int dx = -chunkRadius; dx <= chunkRadius; dx++) {
-            for (int dz = -chunkRadius; dz <= chunkRadius; dz++) {
+        for (int dx = -CHUNK_RADIUS; dx <= CHUNK_RADIUS; dx++) {
+            for (int dz = -CHUNK_RADIUS; dz <= CHUNK_RADIUS; dz++) {
                 int x = cx + dx;
                 int z = cz + dz;
                 // Find signs to register the blocks used in the map.

@@ -63,6 +63,8 @@ import static net.kyori.adventure.title.Title.title;
 
 @Getter
 public final class VertigoGame {
+    private static final int COUNTDOWN_TICKS = 10 * 20;
+
     protected final VertigoPlugin plugin;
     protected final World world;
     protected final String path;
@@ -77,7 +79,6 @@ public final class VertigoGame {
     protected boolean shutdown;
     private long ticks;
     protected long stateTicks;
-    private int countdownToStartDuration;
     private int endDuration = 20 * 60;
     private int currentRound;
     private int maxRounds = 10;
@@ -123,7 +124,6 @@ public final class VertigoGame {
         this.buildWorld = theBuildWorld;
         this.mapName = theBuildWorld.getPath();
         this.bossBar = BossBar.bossBar(plugin.TITLE, 0f, BossBar.Color.WHITE, BossBar.Overlay.PROGRESS);
-        countdownToStartDuration = plugin.getConfig().getInt("general.countdownToStartDuration");
     }
 
     protected boolean setup(CommandSender admin) {
@@ -148,7 +148,7 @@ public final class VertigoGame {
         if (world.getWorldBorder().getSize() < 2048) {
             world.getWorldBorder().setSize(2048);
         }
-        map = new GameMap(plugin.getConfig().getInt("general.chunkRadius"), this);
+        map = new GameMap(this);
         boolean ready = map.process(getSpawnLocation().getChunk());
         if (ready) {
             if (map.getStartingTime() == -1) {
@@ -326,13 +326,12 @@ public final class VertigoGame {
 
     // Game is starting. Display a countdown to all players in the game world.
     private GameState tickCountdown(final long theTicks) {
-        final long timeLeft = (countdownToStartDuration * 20L) - theTicks;
+        final long timeLeft = COUNTDOWN_TICKS - theTicks;
         final int activeCount = getPlayerCount();
         if (activeCount > 1) moreThanOnePlayed = true;
         if (timeLeft <= 0 && activeCount == 0) return GameState.ENDED;
         long seconds = timeLeft / 20;
-        double progress = (((double) countdownToStartDuration * 20) - timeLeft) / ((double) countdownToStartDuration * 20);
-        updateBossBar(progress);
+        updateBossBar((double) theTicks / COUNTDOWN_TICKS);
         if (timeLeft % 20L == 0) {
             if (seconds == 0) {
                 sendTitleToAllPlayers(empty(), empty());
