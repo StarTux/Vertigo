@@ -243,6 +243,8 @@ public final class VertigoPlugin extends JavaPlugin implements Listener {
         if (game != null) {
             if (game.state != VertigoGame.GameState.ENDED && !game.isLateJoinBlacklisted(player)) {
                 game.joinPlayer(player, false);
+            } else {
+                player.setGameMode(GameMode.SPECTATOR);
             }
         } else if (player.getWorld().equals(getLobbyWorld())) {
             player.setGameMode(GameMode.ADVENTURE);

@@ -21,11 +21,12 @@ public final class VertigoPlayer {
     protected int score;
 
     public Player getPlayer() {
-        return Bukkit.getPlayer(uuid);
+        final Player player = Bukkit.getPlayer(uuid);
+        return player != null && player.getWorld().equals(game.world) ? player : null;
     }
 
-    public boolean isOnline() {
-        return getPlayer() != null;
+    public boolean isActive() {
+        return isPlaying && getPlayer() != null;
     }
 
     public VertigoPlayer(final VertigoGame game, final Player player) {

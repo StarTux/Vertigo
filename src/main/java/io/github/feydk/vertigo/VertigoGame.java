@@ -217,17 +217,15 @@ public final class VertigoGame {
         }
     }
 
-    protected void playerDidLogout(Player player) {
-        VertigoPlayer vp = findPlayer(player);
-        if (vp != null) jumpers.remove(vp);
+    protected void playerDidLogout(final Player player) {
+        if (currentJumper != null && currentJumper.uuid.equals(player.getUniqueId())) {
+            currentJumper = null;
+        }
     }
 
-    protected void leave(Player player) {
-        VertigoPlayer vp = findPlayer(player);
-        if (vp != null) {
-            players.remove(vp);
-            jumpers.remove(vp);
-        }
+    protected void leave(final Player player) {
+        playerDidLogout(player);
+        players.remove(findPlayer(player));
     }
 
     protected void start() {
@@ -265,12 +263,8 @@ public final class VertigoGame {
         GameState newState = null;
         if (state == GameState.RUNNING) {
             // Check if only one player is left.
-            int aliveCount = 0;
-            for (VertigoPlayer vp : players) {
-                if (vp.isPlaying) {
-                    aliveCount++;
-                }
-            }
+            final int aliveCount = getPlayerCount();
+            if (aliveCount > 1) moreThanOnePlayed = true;
             if (aliveCount == 0 || (aliveCount == 1 && moreThanOnePlayed && !testing)) {
                 log("Stopping game because of alive count");
                 newState = GameState.ENDED;
@@ -278,15 +272,13 @@ public final class VertigoGame {
                 log("Stopping game because there is no water left");
                 newState = GameState.ENDED;
             }
-            if (newState == GameState.ENDED) {
-                findWinner();
-                callMatchEvent();
-            }
         }
         if (newState == null) {
             newState = tickState(state);
         }
-        if (newState != null && newState != state) {
+        if (newState == GameState.ENDED) {
+            end();
+        } else if (newState != null && newState != state) {
             stateChange(state, newState);
             state = newState;
         }
@@ -347,15 +339,31 @@ public final class VertigoGame {
     }
 
     private GameState tickRunning(long theTicks) {
+        // Advance only after checking the player count and remaining water.
+        if (currentJumper == null || !currentJumper.isActive()) {
+            currentJumper = null;
+            while (++currentJumperIndex < jumpers.size()) {
+                final VertigoPlayer next = jumpers.get(currentJumperIndex);
+                if (players.contains(next) && next.isActive()) {
+                    onPlayerTurn(next);
+                    return null;
+                }
+            }
+            if (currentRound >= maxRounds) {
+                return GameState.ENDED;
+            }
+            startRound();
+            return null;
+        }
         double progress = (double) currentJumperIndex / jumpers.size();
         updateBossBar(progress);
-        if (currentJumper != null && !currentJumperHasJumped) {
+        if (!currentJumperHasJumped) {
             jumperTicks++;
             // 20 seconds to jump.
             long total = 20 * 20;
             if (jumperTicks >= total + 20) {
                 playerTimedOut(currentJumper);
-                // Player didn't jump in time.
+                return null;
             } else {
                 if (jumperTicks % 20 == 0) {
                     long ticksLeft = total - jumperTicks;
@@ -406,17 +414,13 @@ public final class VertigoGame {
         log("State " + oldState + " => " + newState);
         stateTicks = 0;
         if (newState == GameState.COUNTDOWN_TO_START) {
-            int count = 0;
-            for (VertigoPlayer vp : players) {
-                if (vp.isPlaying) {
-                    count++;
-                }
-            }
-            moreThanOnePlayed = count > 1;
-            currentJumperIndex = 0;
-        } else if (newState == GameState.RUNNING) {
-            startRound();
+            moreThanOnePlayed = getPlayerCount() > 1;
+            currentRound = 0;
+            currentJumper = null;
+            currentJumperIndex = -1;
+            jumpers.clear();
         } else if (newState == GameState.ENDED) {
+            currentJumper = null;
             if (!winnerName.equals("")) {
                 sendMsgToAllPlayers(textOfChildren(plugin.TITLE, text(" " + winnerName + " wins the game!", BLUE)));
                 if (plugin.state.event && !testing) {
@@ -430,7 +434,7 @@ public final class VertigoGame {
                 Player player = vp.getPlayer();
                 if (player != null) player.setGameMode(GameMode.SPECTATOR);
             }
-            if (plugin.state.event) {
+            if (plugin.state.event && !players.isEmpty()) {
                 // During and event, we give the winners 10 points,
                 // the 2nd placed players 7 points, then 4, then 1.
                 // And everybody gets some money for their score.
@@ -467,10 +471,11 @@ public final class VertigoGame {
         // Build jumper list
         jumpers.clear();
         for (VertigoPlayer vp : players) {
-            if (vp.isPlaying && vp.isOnline()) {
+            if (vp.isActive()) {
                 jumpers.add(vp);
             }
         }
+        if (jumpers.isEmpty()) return;
         // Order jumpers
         currentRound += 1;
         int order = 1;
@@ -479,7 +484,6 @@ public final class VertigoGame {
         for (VertigoPlayer vp : jumpers) {
             vp.order = order++;
         }
-        currentJumperPassedRing = false;
         map.removeRing();
         if (map.spawnRing()) {
             playSoundForAllPlayers(Sound.BLOCK_BEACON_ACTIVATE);
@@ -492,7 +496,10 @@ public final class VertigoGame {
         onPlayerTurn(jumpers.get(currentJumperIndex));
     }
 
-    private void onPlayerTurn(VertigoPlayer vp) {
+    private void onPlayerTurn(final VertigoPlayer vp) {
+        currentJumperHasJumped = false;
+        currentJumperPassedRing = false;
+        jumperTicks = 0;
         vp.setJumper();
         Player player = vp.getPlayer();
         if (player != null) player.teleport(map.getJumpSpot());
@@ -511,12 +518,18 @@ public final class VertigoGame {
                 player.getInventory().addItem(new ItemStack(Material.SPYGLASS));
             }
         }
-        jumperTicks = 0;
         currentJumper = vp;
     }
 
+    private boolean isCurrentJumper(final Player player) {
+        return currentJumper != null
+            && currentJumper.uuid.equals(player.getUniqueId())
+            && currentJumper.isPlaying()
+            && player.getGameMode() == GameMode.ADVENTURE;
+    }
+
     protected void playerDamage(Player player, EntityDamageEvent event) {
-        // Player is below jump threshold and took fall damage. Ie he didn't land in water.
+        if (!isCurrentJumper(player)) return;
         switch (event.getCause()) {
         case FALL:
         case VOID:
@@ -528,10 +541,7 @@ public final class VertigoGame {
     }
 
     protected void playerMove(Player player, PlayerMoveEvent event) {
-        // Disregard if player is not in adv mode.
-        if (player.getGameMode() != GameMode.ADVENTURE) {
-            return;
-        }
+        if (!isCurrentJumper(player)) return;
         // Disregard if player Y is above the jump threshold.
         if (player.getLocation().getY() > map.getJumpThresholdY()) {
             return;
@@ -560,9 +570,9 @@ public final class VertigoGame {
     }
 
     private void playerLandedBadly(Player player, Location landingLocation) {
-        if (player.getGameMode() != GameMode.ADVENTURE) return;
-        VertigoPlayer vp = findPlayer(player);
-        if (vp == null || !vp.isPlaying()) return;
+        if (!isCurrentJumper(player)) return;
+        final VertigoPlayer vp = currentJumper;
+        currentJumper = null;
         player.sendActionBar(empty());
         world.spawnParticle(Particle.EXPLOSION, landingLocation, 50, .5f, .5f, .5f, .5f);
         vp.setSpectator();
@@ -581,12 +591,12 @@ public final class VertigoGame {
         sendTitleToAllPlayers(empty(), msg);
         sendMsgToAllPlayers(msg);
         playSoundForAllPlayers(Sound.ENTITY_PLAYER_BIG_FALL);
-        callNextJumper();
     }
 
     private void playerLandedInWater(Player player, Location landingLocation) {
-        VertigoPlayer vp = findPlayer(player);
-        if (vp == null) return;
+        if (!isCurrentJumper(player)) return;
+        final VertigoPlayer vp = currentJumper;
+        currentJumper = null;
         player.sendActionBar(empty());
         vp.setSpectator();
         player.setVelocity(new Vector(0, 0, 0));
@@ -667,10 +677,10 @@ public final class VertigoGame {
         s.update();
         map.addBlock();
         map.addSkull(head);
-        callNextJumper();
     }
 
-    private void playerTimedOut(VertigoPlayer vp) {
+    private void playerTimedOut(final VertigoPlayer vp) {
+        currentJumper = null;
         Player player = vp.getPlayer();
         if (player != null) player.sendActionBar(empty());
         Random r = new Random(System.currentTimeMillis());
@@ -694,36 +704,6 @@ public final class VertigoGame {
         if (player != null) {
             player.teleport(vp.getSpawnLocation());
             player.playSound(player.getEyeLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, SoundCategory.MASTER, 1, 1);
-        }
-        callNextJumper();
-    }
-
-    private void callNextJumper() {
-        currentJumperHasJumped = false;
-        currentJumperPassedRing = false;
-        boolean advance = false;
-        if (currentJumper != null) currentJumperIndex = jumpers.indexOf(currentJumper);
-        currentJumperIndex++;
-        // All players have jumped.
-        if (currentJumperIndex >= jumpers.size()) {
-            advance = true;
-        } else {
-            VertigoPlayer vp = jumpers.get(currentJumperIndex);
-            if (vp.isPlaying) {
-                onPlayerTurn(vp);
-            } else {
-                currentJumper = null;
-                callNextJumper();
-            }
-        }
-        if (advance) {
-            //startRoundCountdown();
-            if (currentRound >= maxRounds) {
-                log("Stopping game because max rounds exceeded");
-                end();
-            } else {
-                startRound();
-            }
         }
     }
 
@@ -818,13 +798,13 @@ public final class VertigoGame {
     private List<VertigoPlayer> getWinners() {
         int max = 0;
         for (VertigoPlayer vp : players) {
-            if (vp.isPlaying && vp.score > max) {
+            if (vp.isActive() && vp.score > max) {
                 max = vp.score;
             }
         }
         List<VertigoPlayer> winners = new ArrayList<>(players.size());
         for (VertigoPlayer vp : players) {
-            if (vp.isPlaying && vp.score >= max) {
+            if (vp.isActive() && vp.score >= max) {
                 winners.add(vp);
             }
         }
@@ -867,7 +847,7 @@ public final class VertigoGame {
     public int getPlayerCount() {
         int result = 0;
         for (VertigoPlayer it : players) {
-            if (it.isPlaying) result += 1;
+            if (it.isActive()) result += 1;
         }
         return result;
     }
